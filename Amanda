@@ -1,0 +1,178 @@
+-- Ducky Legit PC (Aim suave con FOV y activación al apuntar/disparar)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local pGui = player:FindFirstChildOfClass("PlayerGui")
+if not pGui then return end
+
+local old = pGui:FindFirstChild("DuckyLegitPCGui")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "DuckyLegitPCGui"
+gui.ResetOnSpawn = false
+gui.Parent = pGui
+
+local box = Instance.new("Frame")
+box.Size = UDim2.new(0, 225, 0, 224)
+box.Position = UDim2.new(0.05, 0, 0.25, 0)
+box.BackgroundColor3 = Color3.fromRGB(22, 23, 28)
+box.BorderSizePixel = 0
+box.Active = true
+box.Draggable = true
+box.Parent = gui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -12, 0, 24)
+title.Position = UDim2.new(0, 6, 0, 4)
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.Text = "Ducky Legit PC"
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = box
+
+local enabled = false
+local onlyHead = true
+local teamCheck = true
+local fovModes = {85, 120, 165}
+local fovIdx = 1
+local smoothModes = {0.14, 0.22, 0.35}
+local smoothIdx = 1
+
+local function makeBtn(txt, y, col)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -12, 0, 26)
+	b.Position = UDim2.new(0, 6, 0, y)
+	b.BackgroundColor3 = col
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.Text = txt
+	b.BorderSizePixel = 0
+	b.Parent = box
+	return b
+end
+
+local btnToggle = makeBtn("Asistencia: OFF", 32, Color3.fromRGB(180, 52, 52))
+local btnBone = makeBtn("Zona: Cabeza", 62, Color3.fromRGB(56, 178, 88))
+local btnFov = makeBtn("FOV: 85 px", 92, Color3.fromRGB(70, 95, 165))
+local btnSmooth = makeBtn("Suavidad: Baja (Disimulada)", 122, Color3.fromRGB(105, 78, 165))
+
+local lblStatus = Instance.new("TextLabel")
+lblStatus.Size = UDim2.new(1, -12, 0, 62)
+lblStatus.Position = UDim2.new(0, 6, 0, 154)
+lblStatus.BackgroundTransparency = 1
+lblStatus.TextColor3 = Color3.fromRGB(210, 214, 224)
+lblStatus.Font = Enum.Font.GothamBold
+lblStatus.TextSize = 11
+lblStatus.TextWrapped = true
+lblStatus.Text = "Mantén Clic Izq o Der\nEstado: Apagado"
+lblStatus.Parent = box
+
+local function getSmoothLabel(val)
+	if val <= 0.15 then return "Suavidad: Baja (Disimulada)" end
+	if val <= 0.25 then return "Suavidad: Media" end
+	return "Suavidad: Alta"
+end
+
+local function isVisible(cam, part, targetChar)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignoreList = {}
+	if player.Character then table.insert(ignoreList, player.Character) end
+	params.FilterDescendantsInstances = ignoreList
+
+	local origin = cam.CFrame.Position
+	local dir = part.Position - origin
+	local result = workspace:Raycast(origin, dir, params)
+	if not result then return true end
+	return result.Instance:IsDescendantOf(targetChar)
+end
+
+local function findBestTarget(cam)
+	local fov = fovModes[fovIdx]
+	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
+	local bestPart = nil
+	local bestName = ""
+	local bestDist = fov
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			if teamCheck and player.Team ~= nil and plr.Team == player.Team then
+				continue
+			end
+
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				local part = onlyHead
+					and (plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChild("HumanoidRootPart"))
+					or (plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head"))
+
+				if part and isVisible(cam, part, plr.Character) then
+					local screenPos, onScreen = cam:WorldToViewportPoint(part.Position)
+					if onScreen and screenPos.Z > 0 then
+						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+						if dist <= bestDist then
+							bestDist = dist
+							bestPart = part
+							bestName = plr.DisplayName
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestPart, bestName
+end
+
+btnToggle.MouseButton1Click:Connect(function()
+	enabled = not enabled
+	btnToggle.Text = "Asistencia: " .. (enabled and "ON" or "OFF")
+	btnToggle.BackgroundColor3 = enabled and Color3.fromRGB(56, 178, 88) or Color3.fromRGB(180, 52, 52)
+	lblStatus.Text = enabled and "Listo | Mantén clic para asistir" or "Mantén Clic Izq o Der\nEstado: Apagado"
+end)
+
+btnBone.MouseButton1Click:Connect(function()
+	onlyHead = not onlyHead
+	btnBone.Text = onlyHead and "Zona: Cabeza" or "Zona: Cuerpo"
+end)
+
+btnFov.MouseButton1Click:Connect(function()
+	fovIdx = (fovIdx % #fovModes) + 1
+	btnFov.Text = "FOV: " .. tostring(fovModes[fovIdx]) .. " px"
+end)
+
+btnSmooth.MouseButton1Click:Connect(function()
+	smoothIdx = (smoothIdx % #smoothModes) + 1
+	btnSmooth.Text = getSmoothLabel(smoothModes[smoothIdx])
+end)
+
+RunService.RenderStepped:Connect(function()
+	if not enabled then return end
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+
+	local holding = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+		or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+
+	if not holding then
+		lblStatus.Text = "Esperando clic...\nFOV: " .. tostring(fovModes[fovIdx]) .. " px"
+		return
+	end
+
+	local targetPart, targetName = findBestTarget(cam)
+	if targetPart then
+		lblStatus.Text = "Siguiendo: " .. targetName .. " (" .. targetPart.Name .. ")"
+		pcall(function()
+			local goal = CFrame.lookAt(cam.CFrame.Position, targetPart.Position)
+			cam.CFrame = cam.CFrame:Lerp(goal, smoothModes[smoothIdx])
+		end)
+	else
+		lblStatus.Text = "Sin objetivo visible en FOV\nFOV: " .. tostring(fovModes[fovIdx]) .. " px"
+	end
+end)
